@@ -1,8 +1,41 @@
 # Deployment
 
-> **Status:** not deployed yet. The development sandbox had no access to Render, Neon or Vercel, so these steps must be done by the repository owner. They take about 15 minutes. After that, put the public URL in the README.
+## Current production deployment
 
-## Recommended: Render (app) + Neon (database) — free tiers
+| | |
+|---|---|
+| **URL** | https://enebatask-xtob.onrender.com |
+| **App** | Render web service (Docker, free plan), built from `main` with the repository `Dockerfile` |
+| **Database** | Neon PostgreSQL (free plan), connected through the `DATABASE_URL` environment variable |
+| **Deployed** | 30 Nov 2026, by the repository owner |
+
+**Reported by the owner (Render dashboard):** the build and deploy succeeded, the database was seeded, and `/api/health` returned HTTP 200.
+
+**Checked independently by the AI agent** (30 Nov 2026, via HTTP fetch, because the sandbox shell cannot reach Render):
+
+| Check | Result |
+|---|---|
+| `GET /api/health` | `{"ok":true}` |
+| `GET /api/products?q=witcer` (typo search on the production database) | 2 results: The Witcher 3 GOTY, Steam Europe and GOG Global |
+| `GET /api/home/banners` | 3 banners with linked products and prices |
+| `GET /product/elden-ring-steam-global` (refresh on a nested SPA route) | the app's HTML page, titled "GameVault - Game keys marketplace (demo)" |
+| `GET /api/orders` without a session | rejected with a 4xx client error (the protected endpoint is not public) |
+
+**Not checked by the agent in production:** the full purchase flow in a browser. The Playwright test (`e2e/purchase-flow.mjs`) passed against a local server. Run it against production yourself with
+`BASE_URL=https://enebatask-xtob.onrender.com node e2e/purchase-flow.mjs`, or click through the flow manually (see "Verify the deployment" below).
+
+### Redeploys are safe for existing data
+
+`docker/start.sh` runs `php bin/setup-db.php` **without** `--fresh` on every start:
+
+- **Migrations:** files already listed in `schema_migrations` are skipped.
+- **Seed:** only `INSERT … ON CONFLICT DO UPDATE / DO NOTHING`. It never deletes rows, and it never changes `users`, `sessions`, `orders`, `order_items` or a key's `status`.
+
+The backend test *"re-running setup-db … keeps users, orders and sold keys"* proves this against a real database. Never set `--fresh` in production. It drops the whole schema.
+
+## How it was set up: Render (app) + Neon (database) — free tiers
+
+Use these steps to recreate the deployment from scratch.
 
 The frontend and API ship as **one Docker image** (`Dockerfile`). Benefits:
 
@@ -64,4 +97,6 @@ docker compose up --build     # app on http://localhost:8080, Postgres in a cont
 - `DATABASE_URL` is set only in the Render dashboard. `.env` files are git-ignored.
 - `COOKIE_SECURE=true` (HTTPS only).
 - PHP runs with `php.ini-production` (errors are logged, not displayed).
+- Every response sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`.
+- In the Render dashboard, check that `COOKIE_SECURE=true` is set. Blueprint deploys set it automatically; a manually created web service needs it added by hand.
 - The API never returns SQL errors or stack traces. They go to the Render logs.

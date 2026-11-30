@@ -9,7 +9,7 @@ receive a demo activation key.
 
 | | |
 |---|---|
-| **Live demo** | _Not deployed yet — see [Deployment](#deployment). Add the URL here after deploying._ |
+| **Live demo** | **https://enebatask-xtob.onrender.com** (Render free tier: the first request after ~15 min idle can take up to a minute while the service wakes up) |
 | **Repository** | https://github.com/darijuslip902/enebatask |
 | **Stack** | React 19 + TypeScript · PHP 8.3 (no framework) · PostgreSQL 16 (`pg_trgm`) |
 
@@ -56,7 +56,7 @@ backend/
   database/migrations/      SQL schema
   database/seeds/           demo catalog
   bin/setup-db.php          migrations + repeatable seed
-  tests/run.php             22 API + database integration tests
+  tests/run.php             23 API + database integration tests
 frontend/
   src/pages/                one file per screen
   src/components/           header, search bar, product card, ...
@@ -94,7 +94,7 @@ Environment variables (see [`.env.example`](.env.example)): `DATABASE_URL`, `COO
 ## Tests
 
 ```bash
-# Backend: 22 integration tests against a separate test database
+# Backend: 23 integration tests against a separate test database
 createdb -O gamevault gamevault_test
 TEST_DATABASE_URL=postgresql://gamevault:gamevault@127.0.0.1:5432/gamevault_test php backend/tests/run.php
 
@@ -110,20 +110,22 @@ The backend tests cover the 15 critical scenarios from the brief: register, logi
 login, filtering, sorting, partial search, typo search, product details, multiple offers,
 unauthenticated checkout, order creation, key allocated exactly once, unavailable stock,
 order ownership, and independent homepage services. They also cover rollback of a failed
-multi-item checkout, tampered totals, CSRF, and pagination. Results are recorded in
+multi-item checkout, tampered totals, CSRF, pagination, and **redeploy safety** (re-running the
+startup database command keeps all users, orders and sold keys). Results are recorded in
 [docs/AI_DEVELOPMENT_LOG.md](docs/AI_DEVELOPMENT_LOG.md).
 
 ## Deployment
 
-The recommended free-tier setup is **Render** (Docker web service: frontend and API together) plus **Neon** (PostgreSQL).
-The database tables and demo data are created automatically when the container starts.
+The app is deployed on **Render** (one Docker web service: frontend and API together) with **Neon** PostgreSQL:
+https://enebatask-xtob.onrender.com. On every container start, new migrations are applied and the demo
+catalog is upserted. Users, orders and sold keys are never deleted.
 Step-by-step instructions, including an optional Vercel + Render split, are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Design decisions and shortcuts
 
 - **One PHP app with modular services instead of microservices.** Each homepage block has its own service class and endpoint, which shows the "independent source" idea without running four separate servers.
-- **No PHP framework or Composer packages.** The router is about 40 lines. Everything the app does is visible in `backend/src`, which makes it easy to explain.
-- **esbuild instead of Vite, and a small custom router instead of React Router.** The development environment had no npm registry access, so the app uses only packages that were already available. The router is about 90 lines (`frontend/src/router.tsx`).
+- **No PHP framework or Composer packages.** The router is about 35 lines (`backend/src/Router.php`). Everything the app does is visible in `backend/src`, which makes it easy to explain.
+- **esbuild instead of Vite, and a small custom router instead of React Router.** The development environment had no npm registry access, so the app uses only packages that were already available. The router is about 70 lines (`frontend/src/router.tsx`).
 - **Plain CSS with variables instead of Tailwind**, for the same reason. It lives in one file: `frontend/src/styles/global.css`.
 - **Money is stored as integer cents.** Each product is one edition (game + platform + region), as on Eneba.
 - **Stock = rows in `digital_keys`.** Buying a key is an UPDATE from `available` to `sold` inside a transaction, using `SELECT … FOR UPDATE SKIP LOCKED`.
@@ -131,9 +133,11 @@ Step-by-step instructions, including an optional Vercel + Render split, are in [
 
 ## Known limitations
 
-- Artwork is hot-linked from Steam's public CDN by app id. It could not be checked from the development sandbox. If an image fails, the app falls back from the hero image to the header image and then to a generated cover.
-- `npm run typecheck` could not run with real React type definitions in the development sandbox, because npm was blocked. A shimmed type check passed. Run `npm run typecheck` after `npm install` to confirm.
-- The Docker image was not built locally (no Docker daemon in the sandbox). The commands in it are standard `php:8.3-apache` usage.
+- Artwork is hot-linked from Steam's public CDN by app id. If an image fails to load, the app falls back from the hero image to the header image and then to a generated cover.
+- The development sandbox could not install npm packages, so `npm run typecheck` never ran there with the real `@types/react`. A type check with temporary React shims reports 0 errors. Run `cd frontend && npm install && npm run typecheck` once to confirm.
+- The Docker image was never built inside the sandbox (no Docker daemon). It is built by Render, where the deployment succeeds.
+- The Playwright E2E test ran against a local server, not against production. The sandbox could not reach the Render host from a browser.
+- No rate limiting on login (out of scope; listed in the interview guide as a next step).
 - Not included (outside the scope of the brief): wishlist, reviews, seller dashboards, email delivery, password reset, real payment provider.
 
 ## AI-assisted development

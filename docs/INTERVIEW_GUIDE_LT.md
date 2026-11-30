@@ -22,6 +22,7 @@ Naršyklė (React)  ──fetch('/api/...')──►  PHP API  ──SQL──�
 - **backend/** – serveris: tikrina slaptažodžius, skaičiuoja kainas, parduoda raktus.
 - **PostgreSQL** – duomenų bazė: produktai, pardavėjai, pasiūlymai, raktai, užsakymai.
 - Viskas paleidžiama viename Docker konteineryje (Render), o duomenų bazė yra Neon serveryje.
+- **Gyva svetainė:** https://enebatask-xtob.onrender.com
 
 ---
 
@@ -66,7 +67,7 @@ Naršyklė (React)  ──fetch('/api/...')──►  PHP API  ──SQL──�
 **Failai:** `backend/public/index.php`, `backend/src/App.php`, `backend/src/Router.php`.
 
 **Klausimas:** *Kodėl nenaudojai Laravel ar Slim?*
-**Atsakymas:** Kūrimo aplinkoje Composer paketų atsisiųsti nebuvo galima. Užduočiai framework'o ir nereikia: maršrutizatorius yra apie 40 eilučių (`Router.php`). Privalumas – matau ir galiu paaiškinti kiekvieną žingsnį nuo užklausos iki atsakymo. Didesniam projektui rinkčiausi Slim arba Laravel: jie turi middleware, validaciją ir testavimo įrankius.
+**Atsakymas:** Kūrimo aplinkoje Composer paketų atsisiųsti nebuvo galima. Užduočiai framework'o ir nereikia: maršrutizatorius yra apie 35 eilutės (`Router.php`). Privalumas – matau ir galiu paaiškinti kiekvieną žingsnį nuo užklausos iki atsakymo. Didesniam projektui rinkčiausi Slim arba Laravel: jie turi middleware, validaciją ir testavimo įrankius.
 
 ---
 
@@ -232,6 +233,8 @@ Antraštės paieška (`SearchBar.tsx`) laukia 200 ms po paskutinio klavišo (**d
 
 - `AuthService::register()` tikrina vardą, el. paštą ir slaptažodžio ilgį. Klaidos grąžinamos prie konkrečių laukų (422).
 - `verifyCredentials()` naudoja `password_verify`. Neteisingam el. paštui ir neteisingam slaptažodžiui rodoma **ta pati** žinutė, kad nebūtų galima išsiaiškinti, kurie el. paštai užregistruoti.
+- Jei el. pašto nėra, vis tiek tikrinamas „netikras“ bcrypt hash'as. Taip abu atvejai užtrunka panašiai, ir atsakymo laikas neišduoda, kad paskyra egzistuoja.
+- Jei du žmonės tuo pačiu momentu registruoja tą patį el. paštą, duomenų bazės unikalus indeksas praleidžia tik vieną, o kitam grąžinama 409 (ne 500).
 - `createSession()` sukuria 64 simbolių žetoną. Duomenų bazėje (`sessions`) saugomas tik jo SHA-256 hash'as. Sesija galioja 7 dienas.
 - Frontend'e `AuthContext.tsx` puslapio įkėlimo metu klausia `/api/auth/me`, kas prisijungęs.
 
@@ -344,7 +347,7 @@ Paleidžiant `docker/start.sh` nustato Render duotą portą, paleidžia migracij
 **Failai:** `Dockerfile`, `docker/start.sh`, `render.yaml`, `docker-compose.yml`, `frontend/vercel.json`, `docs/DEPLOYMENT.md`.
 
 **Klausimas:** *Kodėl Render + Neon?*
-**Atsakymas:** Abu turi nemokamus planus. Render paleidžia Docker konteinerį (PHP su Apache). Neon suteikia PostgreSQL su `pg_trgm`. Render nemokama duomenų bazė po 30 dienų ištrinama, todėl Neon patikimesnis. Trūkumas: nemokamas Render servisas „užmiega“ po 15 min., todėl pirmas atidarymas gali užtrukti apie minutę.
+**Atsakymas:** Abu turi nemokamus planus. Render paleidžia Docker konteinerį (PHP su Apache). Neon suteikia PostgreSQL su `pg_trgm`. Render nemokama duomenų bazė turi ribotą galiojimo laiką, o Neon nemokamas planas jo neturi, todėl duomenų bazei pasirinktas Neon. Trūkumas: nemokamas Render servisas „užmiega“ po 15 min., todėl pirmas atidarymas gali užtrukti apie minutę.
 
 ---
 
@@ -399,9 +402,13 @@ Perskaityk šia tvarka:
 - patikrino aplinką;
 - priėmė sprendimus dėl apribojimų (npm blokuotas → esbuild, savas router);
 - parašė kodą;
-- paleido 22 backend testus ir naršyklės E2E testą;
+- paleido backend testus (dabar 23) ir naršyklės E2E testą;
 - pats peržiūrėjo ekrano nuotraukas ir ištaisė 3 rastas problemas;
 - atliko lygiagretumo testą;
+- antroje sesijoje, kai programa jau buvo įdiegta, atliko galutinę peržiūrą:
+  - rado ir ištaisė TypeScript 6 klaidą (`npm run typecheck` būtų sustojęs ties CSS importu);
+  - pridėjo saugumo antraštes;
+  - pridėjo testą, kad naujas deploy'us neištrina vartotojų ir užsakymų;
 - įkėlė kodą į GitHub.
 
 Mano darbas buvo:
@@ -416,7 +423,7 @@ Mano darbas buvo:
 **Klausimas:** *Kaip įsitikinai, kad AI parašytas kodas teisingas?*
 **Atsakymas:** Testais, o ne pasitikėjimu:
 
-- 22 integraciniai testai su tikra PostgreSQL duomenų baze;
+- 23 integraciniai testai su tikra PostgreSQL duomenų baze;
 - Playwright testas, kuris naršyklėje praeina visą pirkimą;
 - lygiagretumo testas su 8 pirkėjais.
 
@@ -476,7 +483,7 @@ Naršyklės taisyklė, kuri riboja užklausas į kitą domeną. Kadangi frontend
 
 **17. Kaip testavai?**
 
-- `backend/tests/run.php`: 22 testai kviečia `App::handle()` su tikra test duomenų baze, kuri prieš testus išvaloma ir užpildoma iš naujo.
+- `backend/tests/run.php`: 23 testai kviečia `App::handle()` su tikra test duomenų baze, kuri prieš testus išvaloma ir užpildoma iš naujo.
 - `e2e/purchase-flow.mjs`: Playwright naršyklėje atlieka visą pirkimą (11 žingsnių) ir daro ekrano nuotraukas.
 - Lygiagretumas tikrintas su `curl` lygiagrečiomis užklausomis.
 
@@ -499,10 +506,31 @@ Pirkimo patikimumas: reikėjo sujungti 4 dalykus – serverio kainų tikrinimą,
 
 ---
 
+## Papildomi klausimai apie galutinę versiją
+
+**21. Ar naujas deploy'us gali ištrinti vartotojus ar nupirktus raktus?**
+Ne. Paleidžiant konteinerį `docker/start.sh` vykdo `php bin/setup-db.php` **be** `--fresh`.
+- Migracijos, kurios jau yra lentelėje `schema_migrations`, praleidžiamos.
+- Seed'as naudoja tik `INSERT … ON CONFLICT DO UPDATE / DO NOTHING`. Jis nieko netrina ir neliečia lentelių `users`, `orders`, `order_items`, o parduoto rakto būsenos nekeičia.
+
+Tai įrodo testas „re-running setup-db … keeps users, orders and sold keys“ (`backend/tests/run.php`): jis palygina duomenis prieš ir po.
+
+**22. Kokias HTTP saugumo antraštes siunčia serveris ir kam jos?**
+`backend/public/index.php` siunčia tris antraštes:
+- `X-Content-Type-Options: nosniff` – naršyklė nespėlioja failo tipo;
+- `X-Frame-Options: DENY` – svetainės negalima įdėti į kitos svetainės `<iframe>` (apsauga nuo „clickjacking“);
+- `Referrer-Policy: strict-origin-when-cross-origin` – kitoms svetainėms neperduodamas pilnas adresas.
+
+**23. Kas yra `frontend/src/env.d.ts`?**
+Vienos eilutės failas `declare module '*.css'`. Jis TypeScript'ui pasako, kad `import './styles/global.css'` yra leistinas: CSS failą sujungia esbuild, o ne TypeScript. Be jo TypeScript 6 tikrinimas (`npm run typecheck`) baigtųsi klaida TS2882.
+
+---
+
 ## Greita „špargalkė“ prieš pokalbį
 
 - **Paleidimas lokaliai:** `php backend/bin/setup-db.php` → `cd frontend && npm run dev` → `cd backend && php -S localhost:8000 -t public public/router.php`.
-- **Testai:** `php backend/tests/run.php` (22/22).
+- **Testai:** `php backend/tests/run.php` (23/23).
+- **Gyva svetainė:** https://enebatask-xtob.onrender.com (pirmas atidarymas po pertraukos gali užtrukti iki minutės).
 - **Svarbiausi skaičiai:**
   - 32 produktai, 5 pardavėjai, 127 pasiūlymai, ~900 demo raktų;
   - paieškos riba 0.35;

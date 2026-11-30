@@ -59,3 +59,43 @@ Frontend build (node build.mjs):      success
 Type check:                            passed with temporary React shims (see above)
 PHP lint (php -l on every file):       no syntax errors
 ```
+
+---
+
+## Session part 2: final submission review (30 Nov 2026)
+
+The owner deployed the app (Render + Neon) and asked for a final review. They also asked that the design not be changed.
+
+**Production checks by the agent** (via HTTP fetch; the sandbox shell cannot reach Render):
+- `/api/health` → `{"ok":true}`
+- `/api/products?q=witcer` → 2 Witcher results
+- `/api/home/banners` → 3 banners
+- `/product/elden-ring-steam-global` → app HTML (SPA fallback works)
+- `/api/orders` without a session → 4xx
+
+**Bugs and hardening found in the review, and fixed:**
+
+| Finding | Fix |
+|---|---|
+| **Real bug:** with TypeScript 6, `npm run typecheck` fails with `TS2882: Cannot find module … for side-effect import of './styles/global.css'`. The earlier shimmed check hid it, because the shim declared `*.css`. | Added `frontend/src/env.d.ts` (`declare module '*.css'`). The check without the CSS shim now reports 0 errors. |
+| Two registrations with the same email at the same instant would hit the unique index and return a generic 500. | `AuthService::register` catches SQLSTATE 23505 and returns 409. |
+| Login for an unknown email skipped `password_verify`, so response time could reveal whether an email exists. | A dummy bcrypt hash is verified for unknown emails (same message, similar timing). |
+| No security headers. | `index.php` sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy`. Checked locally with `curl -I`. |
+| Redeploy safety was never tested. | New backend test: re-runs `setup-db.php` exactly as `docker/start.sh` does and asserts that users, orders, order items, sold keys and the key count are unchanged and that no migration re-runs. |
+
+**Secrets scan:** searched the whole git history for `.env` files, keys, tokens, and Neon/Render URLs with credentials. Only placeholders (`user:password@ep-xxx…`, `YOUR-RENDER-SERVICE`) and the local demo DB password `gamevault` were found.
+
+**Final verification results (sandbox, exact):**
+
+```
+Backend tests (php backend/tests/run.php):   23/23 passed
+E2E (node e2e/purchase-flow.mjs, local):     11/11 steps passed, no console errors
+Frontend production build:                   success
+TypeScript (tsc 6.0.3 with React type shims): 0 errors apart from shim artefacts*
+PHP lint (all files):                        no syntax errors
+Security headers (curl -I localhost):        present
+```
+
+\* Shim artefacts are the missing react-icons exports and implicit `any` on JSX event handlers. They appear only because the real `@types/react` could not be installed (npm blocked). Run `npm run typecheck` after `npm install` for the definitive result.
+
+**Blocked by the environment (not verified by the agent):** a real `npm install` / `npm run typecheck`, `docker build`, and a browser E2E run against production.
