@@ -1,0 +1,17 @@
+# Render Blueprint: New + > Blueprint > select this repository.
+# The PostgreSQL database is hosted on Neon (free tier); paste its connection
+# string into DATABASE_URL when Render asks for it.
+services:
+  - type: web
+    name: gamevault
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # secret, entered in the Render dashboard
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: Lax

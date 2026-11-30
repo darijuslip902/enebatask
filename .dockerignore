@@ -1,0 +1,8 @@
+.git
+**/node_modules
+frontend/dist
+backend/public/assets
+backend/public/index.html
+docs
+e2e
+.env
