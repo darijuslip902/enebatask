@@ -1,0 +1,10 @@
+node_modules/
+frontend/dist/
+backend/public/index.html
+backend/public/assets/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+test-results/
