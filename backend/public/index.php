@@ -13,6 +13,11 @@ use App\Response;
 
 $request = Request::fromGlobals();
 
+// Basic security headers for every page and API response.
+header('X-Content-Type-Options: nosniff');      // browsers must not guess file types
+header('X-Frame-Options: DENY');                // the site cannot be embedded in other sites (clickjacking)
+header('Referrer-Policy: strict-origin-when-cross-origin');
+
 if (!str_starts_with($request->path, '/api')) {
     $index = __DIR__ . '/index.html';
     if (is_file($index)) {

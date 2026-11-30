@@ -47,7 +47,15 @@ class AuthService
         $stmt = $this->db->prepare(
             'INSERT INTO users (name, email, password_hash) VALUES (:name, :email, :hash) RETURNING id, name, email'
         );
-        $stmt->execute(['name' => $name, 'email' => $email, 'hash' => password_hash($password, PASSWORD_DEFAULT)]);
+        try {
+            $stmt->execute(['name' => $name, 'email' => $email, 'hash' => password_hash($password, PASSWORD_DEFAULT)]);
+        } catch (\PDOException $e) {
+            // 23505 = unique violation: the same email was registered a moment ago (e.g. double submit).
+            if ($e->getCode() === '23505') {
+                throw new HttpException(409, 'An account with this email already exists.', ['fields' => ['email' => 'This email is already registered.']]);
+            }
+            throw $e;
+        }
         return self::formatUser($stmt->fetch());
     }
 
@@ -59,7 +67,10 @@ class AuthService
         $user = $stmt->fetch();
 
         // Same message for "no such user" and "wrong password" so attackers cannot discover emails.
-        if (!$user || !password_verify($password, $user['password_hash'])) {
+        // For unknown emails we still run password_verify on a dummy hash, so both cases take
+        // about the same time and response timing does not reveal which emails exist.
+        $hash = $user['password_hash'] ?? '$2y$10$1f0aklnQTdOYCfGrFhHP5.I1Z0JWRDFSdK9nS1VsKdAimxtRty1RW';
+        if (!password_verify($password, $hash) || !$user) {
             throw new HttpException(401, 'Invalid email or password.');
         }
         return self::formatUser($user);

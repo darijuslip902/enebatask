@@ -316,6 +316,32 @@ test('14. order history is restricted to the owner', function () {
     check(call('GET', "/api/orders/{$orderId}")->status === 401, 'visitors must get 401');
 });
 
+echo "\nRedeployment\n";
+
+test('re-running setup-db (what every deploy does) keeps users, orders and sold keys', function () {
+    global $db;
+    $snapshot = fn () => [
+        'users'       => $db->query('SELECT id, email, password_hash FROM users ORDER BY id')->fetchAll(),
+        'orders'      => $db->query('SELECT id, user_id, total_cents FROM orders ORDER BY id')->fetchAll(),
+        'order_items' => $db->query('SELECT id, order_id, digital_key_id, price_cents FROM order_items ORDER BY id')->fetchAll(),
+        'sold_keys'   => $db->query("SELECT id, key_code FROM digital_keys WHERE status = 'sold' ORDER BY id")->fetchAll(),
+        'key_count'   => $db->query('SELECT COUNT(*) FROM digital_keys')->fetchColumn(),
+        'products'    => $db->query('SELECT COUNT(*) FROM products')->fetchColumn(),
+    ];
+    $before = $snapshot();
+    check(count($before['orders']) > 0 && count($before['sold_keys']) > 0, 'earlier tests should have created orders');
+
+    // Exactly the command docker/start.sh runs on every container start (no --fresh).
+    exec('php ' . escapeshellarg(__DIR__ . '/../bin/setup-db.php') . ' 2>&1', $output, $code);
+    check($code === 0, 'setup-db failed: ' . implode("\n", $output));
+    check(!str_contains(implode("\n", $output), 'Applying migration'), 'already-applied migrations must not run again');
+
+    $after = $snapshot();
+    foreach ($before as $key => $value) {
+        check($after[$key] == $value, "{$key} changed after re-running setup-db");
+    }
+});
+
 echo "\nHomepage\n";
 
 test('15. homepage services return independent dynamic content', function () {
