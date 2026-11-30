@@ -80,7 +80,8 @@ foreach ($products as $index => [$slug, $name, $platform, $region, $genre, $deve
     $sellerCount = 3 + ($index % 3);
     for ($j = 0; $j < $sellerCount; $j++) {
         $sellerIndex = ($index + $j) % count($sellerIds);
-        $multiplier = $multipliers[($index * 2 + $j) % count($multipliers)] + $j * 0.04;
+        $jitter = (($index * 7) % 11) / 100;   // 0.00 - 0.10, different per product
+        $multiplier = $multipliers[($index * 2 + $j) % count($multipliers)] + $j * 0.04 + $jitter;
         $cents = max(199, (int) floor($referenceCents * $multiplier / 10) * 10 + 9); // e.g. 2149 -> ends with 9
         $offerStmt->execute([$productId, $sellerIds[$sellerIndex], $cents]);
         $offerId = (int) $offerStmt->fetchColumn();

@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 frontend/dist/
 backend/public/index.html
 backend/public/assets/
@@ -8,3 +8,4 @@ backend/public/assets/
 *.log
 .DS_Store
 test-results/
+backend/public/favicon.svg

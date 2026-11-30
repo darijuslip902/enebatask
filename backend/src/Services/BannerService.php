@@ -14,7 +14,7 @@ class BannerService
     public function getActiveBanners(): array
     {
         $rows = $this->db->query(
-            'SELECT b.id, b.title, b.subtitle, b.cta_label, COALESCE(b.image_url, p.hero_url) AS image_url,
+            'SELECT b.id, b.title, b.subtitle, b.cta_label, COALESCE(b.image_url, p.hero_url) AS image_url, p.cover_url AS fallback_image_url,
                     p.slug AS product_slug, p.name AS product_name, s.min_price_cents, p.reference_price_cents
              FROM homepage_banners b
              LEFT JOIN products p ON p.id = b.product_id
@@ -33,6 +33,7 @@ class BannerService
             'subtitle'        => $b['subtitle'],
             'cta_label'       => $b['cta_label'],
             'image_url'       => $b['image_url'],
+            'fallback_image_url' => $b['fallback_image_url'],
             'product_slug'    => $b['product_slug'],
             'product_name'    => $b['product_name'],
             'price_cents'     => $b['min_price_cents'] !== null ? (int) $b['min_price_cents'] : null,
